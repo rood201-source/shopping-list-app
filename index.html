@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>쇼핑 리스트</title>
+  <style>
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  min-height: 100vh;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 40px 16px;
+  background: #f0f2f5;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.card {
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.10);
+  padding: 28px 24px;
+  width: 100%;
+  max-width: 480px;
+}
+
+h1 {
+  font-size: 1.4rem;
+  font-weight: 700;
+  margin-bottom: 20px;
+  color: #1a1a1a;
+}
+
+.input-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+#item-input {
+  flex: 1;
+  padding: 10px 14px;
+  border: 1.5px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 1rem;
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+#item-input:focus {
+  border-color: #22c55e;
+}
+
+#add-btn {
+  padding: 10px 18px;
+  background: #22c55e;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+#add-btn:hover {
+  background: #16a34a;
+}
+
+#add-btn:focus-visible {
+  outline: 2px solid #16a34a;
+  outline-offset: 2px;
+}
+
+ul {
+  list-style: none;
+}
+
+li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 4px;
+  border-bottom: 1px solid #f3f4f6;
+}
+
+li:last-child {
+  border-bottom: none;
+}
+
+li input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #22c55e;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.item-text {
+  flex: 1;
+  font-size: 1rem;
+  color: #1a1a1a;
+  word-break: break-all;
+}
+
+li.checked .item-text {
+  text-decoration: line-through;
+  color: #9ca3af;
+}
+
+.delete-btn {
+  background: none;
+  border: none;
+  color: #9ca3af;
+  font-size: 1.1rem;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+  line-height: 1;
+  transition: color 0.15s, background 0.15s;
+}
+
+.delete-btn:hover {
+  color: #ef4444;
+  background: #fee2e2;
+}
+
+.delete-btn:focus-visible {
+  outline: 2px solid #9ca3af;
+  outline-offset: 2px;
+}
+
+#empty-msg {
+  display: none;
+  text-align: center;
+  color: #9ca3af;
+  font-size: 0.95rem;
+  padding: 24px 0 8px;
+}
+</style>
+</head>
+<body>
+  <main>
+    <div class="card">
+    <h1><span aria-hidden="true">🛒</span> 쇼핑 리스트</h1>
+    <div class="input-row">
+      <input id="item-input" type="text" aria-label="아이템 입력" placeholder="아이템 입력..." autocomplete="off" maxlength="200" />
+      <button id="add-btn" type="button">추가</button>
+    </div>
+    <ul id="list" aria-live="polite"></ul>
+    <p id="empty-msg">아이템을 추가해보세요</p>
+    </div>
+  </main>
+  <script>
+const STORAGE_KEY = 'shopping-list';
+const input = document.getElementById('item-input');
+const addBtn = document.getElementById('add-btn');
+const list = document.getElementById('list');
+const emptyMsg = document.getElementById('empty-msg');
+
+function load() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function save(items) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+  } catch {
+    // 시크릿 모드 등 저장 불가 환경에서 조용히 무시
+  }
+}
+
+function render(items) {
+  list.innerHTML = '';
+  emptyMsg.style.display = items.length === 0 ? 'block' : 'none';
+
+  items.forEach(item => {
+    const li = document.createElement('li');
+    if (item.checked) li.classList.add('checked');
+
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = item.checked;
+    checkbox.setAttribute('aria-labelledby', 'item-text-' + item.id);
+    checkbox.addEventListener('change', () => toggle(item.id));
+
+    const span = document.createElement('span');
+    span.className = 'item-text';
+    span.id = 'item-text-' + item.id;
+    span.textContent = item.text;
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'delete-btn';
+    delBtn.textContent = '×';
+    delBtn.setAttribute('aria-label', '삭제');
+    delBtn.type = 'button';
+    delBtn.addEventListener('click', () => remove(item.id));
+
+    li.appendChild(checkbox);
+    li.appendChild(span);
+    li.appendChild(delBtn);
+    list.appendChild(li);
+  });
+}
+
+function addItem() {
+  const text = input.value.trim();
+  if (!text) return;
+  const items = load();
+  items.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2), text, checked: false });
+  save(items);
+  render(items);
+  input.value = '';
+  input.focus();
+}
+
+function toggle(id) {
+  const items = load();
+  const item = items.find(i => i.id === id);
+  if (item) item.checked = !item.checked;
+  save(items);
+  render(items);
+}
+
+function remove(id) {
+  const items = load().filter(i => i.id !== id);
+  save(items);
+  render(items);
+}
+
+addBtn.addEventListener('click', addItem);
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.isComposing) addItem();
+});
+
+// 초기 로드
+render(load());
+  </script>
+</body>
+</html>
